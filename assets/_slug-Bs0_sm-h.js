@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-BkSabwWG.js";var t=e(),n=()=>(0,t.jsx)(`div`,{className:`px-5 py-32 text-center`,children:`This product didn't load.`});export{n as errorComponent};
