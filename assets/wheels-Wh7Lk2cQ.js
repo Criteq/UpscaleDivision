@@ -33,7 +33,7 @@ var SPECS=[
 [`In the box`,`Wheels, hubs, drive pins, nuts, retainers, socket`],
 [`Release`,`Q1 2027`],
 [`Price`,`Announced at release`]];
-var MAIL=`mailto:hello@upscaledivision.com?subject=Center%20lock%20and%20wheel%20package%20interest`;
+var MAIL=`mailto:upscaledivision@gmail.com?subject=Center%20lock%20and%20wheel%20package%20interest`;
 function Preview(){let[i,s]=(0,R.useState)(0),v=VIEWS[i];return y(`div`,{className:`wh-preview`,children:[
 x(`div`,{className:`wh-stage`,children:x(`img`,{src:v.src,alt:v.alt,width:v.w,height:v.h,fetchPriority:i===0?`high`:`auto`,className:v.w===v.h?`wh-sq`:v.w/v.h>2?`wh-wide`:``},v.src)}),
 x(`div`,{className:`wh-thumbs`,role:`group`,"aria-label":`Choose a view`,children:VIEWS.map((t,k)=>y(`button`,{type:`button`,onClick:()=>s(k),"aria-pressed":k===i,className:`wh-thumb`,children:[x(`img`,{src:t.src,alt:``,loading:`lazy`,decoding:`async`}),x(`span`,{className:`label-mono`,children:t.label})]},t.src))})]})}

@@ -4,14 +4,14 @@
  * Turns every "Register interest" link (mailto:...interest) into a popup form
  * that collects name, email, phone, location, vehicle and a message.
  *
- * Submissions are sent to Formspree. Put your form ID below (from
- * https://formspree.io -> your form -> the part after /f/ in its endpoint).
- * Until an ID is set, the form falls back to opening the visitor's email
- * app with their details filled in.
+ * Submissions are emailed to INBOX through FormSubmit (formsubmit.co), a
+ * free service with no account. The very first submission makes FormSubmit
+ * send INBOX an "Activate Form" email; click its link once and every
+ * submission after that arrives as an email. If sending fails, the form
+ * opens the visitor's own email app with their details filled in instead.
  */
 (function () {
-  var FORMSPREE_FORM_ID = ""; // e.g. "xyzabcde"
-  var FALLBACK_EMAIL = "hello@upscaledivision.com";
+  var INBOX = "upscaledivision@gmail.com";
 
   var css = [
     "#ri-overlay{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:1.25rem;background:oklch(0% 0 0/.7);backdrop-filter:blur(4px);opacity:0;transition:opacity .2s}",
@@ -168,8 +168,6 @@
     if (d._gotcha) return done(); // bot
     showError("");
 
-    if (!FORMSPREE_FORM_ID) return mailFallback(d);
-
     var btn = document.getElementById("ri-submit");
     btn.disabled = true;
     btn.textContent = "Sending…";
@@ -183,21 +181,24 @@
       vehicle: d.vehicle,
       message: d.message,
       updates: d.updates === "yes" ? "Yes" : "No",
-      page: location.href
+      page: location.href,
+      _replyto: d.email,
+      _template: "table",
+      _captcha: "false"
     };
-    fetch("https://formspree.io/f/" + encodeURIComponent(FORMSPREE_FORM_ID), {
+    fetch("https://formsubmit.co/ajax/" + INBOX, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(payload)
     })
-      .then(function (r) {
-        if (!r.ok) throw new Error("status " + r.status);
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (!res.ok || String(res.j.success) !== "true") throw new Error(res.j.message || "not sent");
         done();
       })
       .catch(function () {
-        btn.disabled = false;
-        btn.textContent = "Submit";
-        showError("Something went wrong sending your details. Please try again, or email " + FALLBACK_EMAIL + ".");
+        // Could not send from the page: hand over to the visitor's email app.
+        mailFallback(d);
       });
 
     function fail(msg, id) {
@@ -218,7 +219,7 @@
       "",
       d.message || ""
     ];
-    location.href = "mailto:" + FALLBACK_EMAIL +
+    location.href = "mailto:" + INBOX +
       "?subject=" + encodeURIComponent("Register interest: " + (d.release || "Upcoming release")) +
       "&body=" + encodeURIComponent(lines.join("\n"));
     done(true);
