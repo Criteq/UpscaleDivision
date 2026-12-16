@@ -6,6 +6,11 @@
  * fades into the site. Visitors can skip it (button or Esc) or turn the sound
  * on.
  *
+ * When the video plays to the end, the UD mark on its last frame shrinks
+ * and flies up into the header logo, while the site fades in around it
+ * and the "Upscale Division" lettering appears beside it. Skipping the
+ * intro just fades it out.
+ *
  * When the browser will not start a video by itself (for example an iPhone
  * in Low Power Mode), or the visitor has asked their device for reduced
  * motion, the intro waits on its first frame with "Play intro" and
@@ -67,10 +72,98 @@
   video.src = src;
 
   var done = false, started = false, waiting = false, waitTimer;
-  function finish() {
+
+  // Where the UD mark sits in the video's last second, in video pixels
+  // (1920 x 1080 frame). The logo zooms out slightly, so it is measured at
+  // 9.6 s and at the end, and the moment the hand-off starts is read between.
+  var LOGO_A = { t: 9.6, x0: 222, y0: 288, x1: 1709, y1: 797 };
+  var LOGO_B = { t: 10.0, x0: 234, y0: 292, x1: 1697, y1: 792 };
+  // The mark inside the header lockup image (1259 x 289) and inside the
+  // stand-alone mark image (444 x 208), both in image pixels.
+  var LOCKUP = { w: 1259, h: 289, x0: 16, y0: 18, x1: 619, y1: 272 };
+  var MARK_SRC = "/__l5e/assets-v1/b270f198-6da9-4b8b-8e1b-ffad637fee45/mono_light.png";
+  var MARK = { w: 444, h: 208, x0: 15, y0: 17, x1: 431, y1: 193 };
+  var markImg = new Image();
+  markImg.src = MARK_SRC;
+
+  function logoOnScreen() {
+    var k = Math.min(1, Math.max(0, (video.currentTime - LOGO_A.t) / (LOGO_B.t - LOGO_A.t)));
+    function m(a, b) { return a + (b - a) * k; }
+    var vw = video.clientWidth, vh = video.clientHeight;
+    var fw = video.videoWidth || 1920, fh = video.videoHeight || 1080;
+    var fit = getComputedStyle(video).objectFit;
+    var sc = (fit === "cover" ? Math.max : Math.min)(vw / fw, vh / fh) * (fw / 1920);
+    var ox = (vw - 1920 * sc) / 2, oy = (vh - 1080 * sc) / 2;
+    var x0 = m(LOGO_A.x0, LOGO_B.x0), y0 = m(LOGO_A.y0, LOGO_B.y0);
+    var x1 = m(LOGO_A.x1, LOGO_B.x1), y1 = m(LOGO_A.y1, LOGO_B.y1);
+    return { x: ox + x0 * sc, y: oy + y0 * sc, w: (x1 - x0) * sc, h: (y1 - y0) * sc };
+  }
+
+  // The UD mark flies from the video into the header logo.
+  function fly() {
+    var head = document.querySelector('header a[aria-label="Upscale Division home"] img');
+    if (!head || !markImg.complete || !markImg.naturalWidth) return false;
+    var H = head.getBoundingClientRect();
+    if (!H.width || H.bottom < 0) return false;
+    var T = {
+      x: H.left + H.width * LOCKUP.x0 / LOCKUP.w,
+      y: H.top + H.height * LOCKUP.y0 / LOCKUP.h,
+      w: H.width * (LOCKUP.x1 - LOCKUP.x0) / LOCKUP.w,
+      h: H.height * (LOCKUP.y1 - LOCKUP.y0) / LOCKUP.h
+    };
+    var L = logoOnScreen();
+    var mw = MARK.x1 - MARK.x0, mh = MARK.y1 - MARK.y0;
+
+    var el = document.createElement("div");
+    el.setAttribute("aria-hidden", "true");
+    el.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;transform-origin:0 0;will-change:transform;" +
+      "left:" + T.x + "px;top:" + T.y + "px;width:" + T.w + "px;height:" + T.h + "px;" +
+      "transform:translate(" + (L.x - T.x) + "px," + (L.y - T.y) + "px) scale(" + (L.w / T.w) + "," + (L.h / T.h) + ")";
+    var img = markImg.cloneNode();
+    img.alt = "";
+    img.style.cssText = "position:absolute;max-width:none;" +
+      "width:" + (100 * MARK.w / mw) + "%;height:" + (100 * MARK.h / mh) + "%;" +
+      "left:" + (-100 * MARK.x0 / mw) + "%;top:" + (-100 * MARK.y0 / mh) + "%";
+    el.appendChild(img);
+    document.body.appendChild(el);
+
+    // The black screen stays, without the video, so only the mark moves.
+    video.style.visibility = "hidden";
+    box.querySelector(".ud-bar").style.display = "none";
+    prog.style.display = "none";
+    head.style.opacity = "0";
+
+    el.getBoundingClientRect();
+    setTimeout(function () {
+      el.style.transition = "transform 1.15s cubic-bezier(.65,0,.25,1)";
+      el.style.transform = "none";
+      box.style.transition = "opacity .9s ease .35s";
+      box.classList.add("ud-out");
+    }, 120);
+    setTimeout(function () {
+      head.style.transition = "opacity .35s ease";
+      head.style.opacity = "1";
+      el.style.transition = "opacity .35s ease";
+      el.style.opacity = "0";
+    }, 1300);
+    setTimeout(function () {
+      el.remove();
+      head.style.transition = "";
+      head.style.opacity = "";
+    }, 1750);
+    return true;
+  }
+
+  function finish(atEnd) {
     if (done) return;
     done = true;
     clearTimeout(waitTimer);
+    if (atEnd === true && fly()) {
+      cover.remove();
+      document.removeEventListener("keydown", onKey);
+      setTimeout(function () { box.remove(); st.remove(); }, 1800);
+      return;
+    }
     cover.remove();
     box.classList.add("ud-out");
     try { video.pause(); } catch (e) {}
@@ -113,9 +206,9 @@
     if (!video.duration) return;
     prog.style.width = (100 * video.currentTime / video.duration) + "%";
     // Fade out just before the very end so the logo hands over to the site.
-    if (video.duration - video.currentTime < 0.35) finish();
+    if (video.duration - video.currentTime < 0.35) finish(true);
   });
-  video.addEventListener("ended", finish);
+  video.addEventListener("ended", function () { finish(true); });
   video.addEventListener("error", finish);
 
   function mount() {
